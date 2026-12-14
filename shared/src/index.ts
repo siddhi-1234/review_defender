@@ -1,7 +1,13 @@
 import { z } from 'zod';
 
-export const ROLES = ['owner', 'manager', 'staff'] as const;
-export type Role = (typeof ROLES)[number];
+// Everything the server and the website share is exported from this one file.
+// Other packages import from '@rd/shared' and never from the individual files.
+// ROLES and Role now live in roles.ts, so they are no longer defined here.
+export * from './common';
+export * from './roles';
+export * from './auth';
+export * from './location';
+export * from './invite';
 
 /** Every API error uses this shape, so web and mobile clients handle errors the same way. */
 export interface ApiErrorBody {
@@ -13,6 +19,7 @@ export interface ApiErrorBody {
     };
 }
 
+// The reply of the health check (GET /api/v1/health).
 export const healthResponseSchema = z.object({
     status: z.enum(['ok', 'degraded']),
     service: z.string(),
@@ -23,6 +30,7 @@ export const healthResponseSchema = z.object({
 });
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
+// The shape of every list the server returns, split into pages.
 export interface Paginated<T> {
     items: T[];
     page: number;
