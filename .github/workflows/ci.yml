@@ -1,0 +1,33 @@
+# CI = "continuous integration": GitHub runs these checks automatically on every upload.
+name: CI
+
+# When to run: on every push to main or develop, and on every pull request.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  build-test:
+    # GitHub lends us a fresh Linux computer for each run.
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Download our code onto that computer.
+      - uses: actions/checkout@v4
+      # 2. Install Node.js 22, and remember downloaded libraries to make later runs faster.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # 3. Install the libraries exactly as written in package-lock.json.
+      - run: npm ci
+      # 4. Check all TypeScript code for mistakes.
+      - run: npm run typecheck
+      # 5. Check code style and common problems in the website.
+      - run: npm run lint
+      # 6. Run the automated tests.
+      - run: npm test
+      # 7. Build the website the way it will be built for real; it needs to know where the API lives.
+      - run: npm run build -w client
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000
