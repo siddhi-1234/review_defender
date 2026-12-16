@@ -1,3 +1,16 @@
+/* 22 tests that call the real routes:
+Sign-up: it creates the business and the owner, passwords are stored 
+only as hashes, mobile works, duplicate emails are refused, two 
+simultaneous sign-ups with the same email leave exactly one account, 
+and a caller cannot choose a role.
+Login: a wrong password and an unknown email give the same answer, 
+and a deactivated person is refused.
+Refresh: each token works only once, and two simultaneous refreshes 
+with one token give exactly one winner.
+Logout and "who am I": the session ends, owners see all locations, 
+and managers see only theirs. */
+
+
 import request from 'supertest';
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
