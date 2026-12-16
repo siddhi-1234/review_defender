@@ -1,3 +1,9 @@
+/* It connects the tests to the separate test database, checks the 
+name before deleting anything, and empties the test collections 
+before each test.
+Why we need it: Tests that write data must be fenced off from real 
+data. The name check makes a disaster very hard to cause by mistake. */
+
 import mongoose from 'mongoose';
 import { env } from '../../src/config/env.js';
 import {
