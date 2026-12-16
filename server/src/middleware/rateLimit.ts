@@ -1,4 +1,5 @@
 import rateLimit from 'express-rate-limit';
+import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 
 // A "rate limiter" counts requests per internet address (IP) and blocks the ones that come too
@@ -18,10 +19,18 @@ export function createLimiter(options: { windowMs: number; limit: number; skipSu
     });
 }
 
+// Automatic tests create many accounts and logins from the same address in a few seconds, so in
+// tests the ready-made limiters below use a very high limit. The real limits apply everywhere else.
+const inTests = env.NODE_ENV === 'test';
+
 // Ready-made limiters for the sensitive routes (used from step 1.5 on):
 // Login: 10 FAILED tries per 15 minutes per address. Successful logins are not counted.
-export const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true });
+export const loginLimiter = createLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: inTests ? 10_000 : 10,
+    skipSuccessfulRequests: true,
+});
 // Sign-up: 5 new accounts per hour per address.
-export const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
+export const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: inTests ? 10_000 : 5 });
 // Forgot-password, email-verification resend and similar: 5 per hour per address.
-export const emailActionLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
+export const emailActionLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: inTests ? 10_000 : 5 });
