@@ -1,3 +1,6 @@
+/* It lets the website stay signed in without any JavaScript ever 
+touching the tokens, which blocks a common way accounts get stolen. */
+
 import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../config/env.js';
 import { ACCESS_COOKIE_NAME } from '../middleware/authenticate.js';
