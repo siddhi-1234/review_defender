@@ -11,6 +11,19 @@ jobs:
   build-test:
     # GitHub lends us a fresh Linux computer for each run.
     runs-on: ubuntu-latest
+    # A real MongoDB for the automatic tests: the sign-in tests create fake accounts in a test
+    # database. It runs next to our job at 127.0.0.1:27017, which is the default MONGODB_URI.
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        # Wait until the database answers before the steps start.
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       # 1. Download our code onto that computer.
       - uses: actions/checkout@v4
