@@ -1,3 +1,9 @@
+/* Runs 4 tests checking that the confirmation email has the right 
+link and 24-hour text, the reset email has the link, 60 minutes, 
+and "only once", special characters in tokens are URL-escaped, 
+and a failing provider makes sendEmail return false instead of 
+throwing. */
+
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     clearTestOutbox,
