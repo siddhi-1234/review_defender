@@ -13,11 +13,9 @@ locations, and managers and staff get only their assigned ones. */
 
 import type { HydratedDocument } from 'mongoose';
 import type { AuthUser, LoginInput, RegisterInput, Role } from '@rd/shared';
-import { env } from '../config/env.js';
 import { LocationModel, OrganizationModel, SessionModel, UserModel } from '../models/index.js';
 import type { UserDoc } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
-import { logger } from '../utils/logger.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import {
     createOpaqueToken,
@@ -25,6 +23,7 @@ import {
     refreshTokenExpiry,
     signAccessToken,
 } from '../utils/tokens.js';
+import { sendVerificationEmail } from './email.service.js';
 
 // The "service" holds the real work of signing up, logging in and staying signed in.
 // The routes (part B) only pass data in and out. Keeping the work here makes it easy to test.
@@ -132,13 +131,9 @@ export async function register(input: RegisterInput, meta: RequestMeta): Promise
         throw err;
     }
 
-    // The real email is sent in step 1.6. Until then, in development only, we print the link so you
-    // can test it. It is never printed on a real server.
-    if (!env.isProd) {
-        const link = `${env.corsOrigins[0]}/verify-email?token=${verify.token}`;
-        logger.info({ link }, 'DEV ONLY - email confirmation link (the real email arrives in step 1.6)');
-    }
-
+    // Send the "please confirm your email" message. If the email service has a problem, sign-up still
+    // works: the person can ask for a new message later.
+    await sendVerificationEmail(user, verify.token, EMAIL_VERIFY_HOURS);
     return issueSession(user, meta);
 }
 
