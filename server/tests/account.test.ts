@@ -1,3 +1,16 @@
+/* 14 tests with real requests and a real database:
+Confirm email: the email arrives at sign-up and its link works once. 
+Made-up and expired links are refused. Two simultaneous uses leave 
+exactly one winner. Resend gives a new link and kills the old one, 
+and it sends nothing if the address is already confirmed.
+Forgot password: the answer is the same for an email with an account 
+and one without. Nothing is sent for a deactivated person. Only a 
+fingerprint of the link is stored, and only the newest link works.
+Reset password: the new password works and the old one does not. 
+All sessions are removed. The cookies are cleared. The link works 
+once. A weak password does not use up the link. */
+
+
 import request from 'supertest';
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
