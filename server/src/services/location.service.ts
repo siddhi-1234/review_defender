@@ -1,3 +1,8 @@
+/* Implements the five location actions (list, get one, create, update, 
+delete) scoped to the signed-in user's business (orgId), checking 
+that the user is active and restricting managers/staff to only their 
+assigned locations. */
+
 import type { HydratedDocument } from 'mongoose';
 import type { CreateLocationInput, LocationDto, UpdateLocationInput } from '@rd/shared';
 import type { AuthContext } from '../middleware/authenticate.js';
