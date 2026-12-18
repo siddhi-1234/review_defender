@@ -34,3 +34,7 @@ export const loginLimiter = createLimiter({
 export const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: inTests ? 10_000 : 5 });
 // Forgot-password, email-verification resend and similar: 5 per hour per address.
 export const emailActionLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: inTests ? 10_000 : 5 });
+// Opening a link from an email (confirm email, reset password): 30 tries per 15 minutes per address.
+// The tokens are impossible to guess, so this is only a safety net; it is higher than the others
+// so a person who clicks a used link a few times is not blocked.
+export const tokenLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: inTests ? 10_000 : 30 });

@@ -9,10 +9,18 @@ in the body. */
 
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { loginSchema, refreshSchema, registerSchema } from '@rd/shared';
+import {
+    forgotPasswordSchema,
+    loginSchema,
+    refreshSchema,
+    registerSchema,
+    resetPasswordSchema,
+    verifyEmailSchema,
+} from '@rd/shared';
 import { authenticate, getAuth } from '../middleware/authenticate.js';
-import { loginLimiter, registerLimiter } from '../middleware/rateLimit.js';
+import { emailActionLimiter, loginLimiter, registerLimiter, tokenLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
+import * as accountService from '../services/account.service.js';
 import * as authService from '../services/auth.service.js';
 import type { AuthResult, RequestMeta } from '../services/auth.service.js';
 import { AppError } from '../utils/AppError.js';
@@ -90,5 +98,55 @@ authRouter.get(
     authenticate,
     asyncHandler(async (req, res) => {
         res.json({ user: await authService.getMe(getAuth(req).userId) });
+    }),
+);
+
+// ---------- Emails: confirm the address and reset a forgotten password ----------
+
+// POST /api/v1/auth/verify-email : the person opened the "confirm your email" link.
+authRouter.post(
+    '/verify-email',
+    tokenLimiter,
+    validate({ body: verifyEmailSchema }),
+    asyncHandler(async (req, res) => {
+        await accountService.verifyEmail(req.body.token);
+        res.json({ ok: true });
+    }),
+);
+
+// POST /api/v1/auth/resend-verification : a signed-in person asks for a new confirmation email.
+authRouter.post(
+    '/resend-verification',
+    emailActionLimiter,
+    authenticate,
+    asyncHandler(async (req, res) => {
+        await accountService.resendVerification(getAuth(req).userId);
+        res.json({ ok: true });
+    }),
+);
+
+// POST /api/v1/auth/forgot-password : ask for a reset link.
+// The answer is ALWAYS the same (status 202), whether or not the email has an account, so this
+// page cannot be used to find out who is registered.
+authRouter.post(
+    '/forgot-password',
+    emailActionLimiter,
+    validate({ body: forgotPasswordSchema }),
+    asyncHandler(async (req, res) => {
+        await accountService.forgotPassword(req.body.email);
+        res.status(202).json({ message: 'If an account with that email exists, we have sent a link to reset the password.' });
+    }),
+);
+
+// POST /api/v1/auth/reset-password : choose a new password with the token from the email.
+// All sessions of the person were ended, so we also clear the cookies of this browser.
+authRouter.post(
+    '/reset-password',
+    tokenLimiter,
+    validate({ body: resetPasswordSchema }),
+    asyncHandler(async (req, res) => {
+        await accountService.resetPassword(req.body.token, req.body.password);
+        clearAuthCookies(res);
+        res.status(204).end();
     }),
 );
