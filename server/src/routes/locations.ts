@@ -1,3 +1,10 @@
+/* It adds five web addresses under /api/v1/locations: list, open one, 
+create, change and delete. Every one needs a signed-in person. 
+Create, change and delete are for owners only, and anyone else 
+gets a "403 no permission". Before any database work, the id in the 
+address and the data in the request are checked with the shared rules. */
+
+
 import { Router } from 'express';
 import { createLocationSchema, idParamSchema, updateLocationSchema } from '@rd/shared';
 import { authenticate, getAuth } from '../middleware/authenticate.js';
