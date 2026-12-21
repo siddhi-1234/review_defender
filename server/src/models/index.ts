@@ -5,3 +5,4 @@ export * from './Location.js';
 export * from './User.js';
 export * from './Session.js';
 export * from './AuditLog.js';
+export * from './Invite.js';
