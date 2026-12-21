@@ -1,3 +1,14 @@
+/* 23 tests with real requests and a real database. They check that:
+every location route needs a sign-in (including a switched-off person);
+an owner can create, list, read, change and delete locations, but only
+in their own business;
+the business always comes from the token, never from the request;
+a business cannot see or change another business's locations;
+deleting a location also removes it from the team's lists;
+managers and staff see only their assigned locations, and cannot 
+create, change or delete. */
+
+
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@rd/shared';
