@@ -131,8 +131,11 @@ export function sendPasswordResetEmail(
   });
 }
 
+// "You have been invited", sent to the person an owner wants to add to the team.
+// We do not know the invited person's name yet, so the greeting is just "Hi,".
 export function sendInvitationEmail(
-  to: { name: string; email: string },
+  to: { email: string },
+  inviterName: string,
   organizationName: string,
   token: string,
   validForDays = 7,
@@ -143,15 +146,16 @@ export function sendInvitationEmail(
     to: to.email,
     subject: `Invitation to join ${organizationName} on ${PRODUCT_NAME}`,
     text: [
-      `Hi ${to.name},`,
+      'Hi,',
       '',
-      `You have been invited to join ${organizationName} on ${PRODUCT_NAME}.`,
+      `${inviterName} has invited you to join ${organizationName} on ${PRODUCT_NAME}.`,
       '',
-      `Open this link to accept the invitation:`,
+      'Open this link to accept the invitation and choose your password:',
       '',
       link,
       '',
       `The invitation works for ${validForDays} days and can be used only once.`,
+      'If you were not expecting it, you can ignore this message.',
     ].join('\n'),
   });
 }

@@ -1,5 +1,16 @@
+/* It is the same service, with the seven problems fixed. The main changes:
+It refuses an email that already has an account.
+It marks old, unused invitations as expired so the email can be invited again.
+It answers 409 ("already exists") instead of crashing on duplicates.
+It uses a single update to claim an invitation, so a link can only ever
+work once.
+It never removes the token from the record, because the database only 
+allows one record to lack it.
+It drops locations that were deleted in the meantime.
+It marks the person's email as verified */
+
 import type { HydratedDocument } from 'mongoose';
-import type { CreateInviteInput, AcceptInviteInput, InviteDto } from '@rd/shared';
+import type { AcceptInviteInput, CreateInviteInput, InviteDto } from '@rd/shared';
 import {
   InviteModel,
   LocationModel,
@@ -20,11 +31,18 @@ import {
 } from '../utils/tokens.js';
 import { sendInvitationEmail } from './email.service.js';
 
+// How long an invitation link stays valid.
 const INVITE_DAYS = 7;
+
 type UserRecord = HydratedDocument<UserDoc>;
 type InviteRecord = HydratedDocument<InviteDoc>;
 
-// Converts an invitation document into the safe public shape.
+// MongoDB reports "this value already exists" with the error code 11000.
+function isDuplicateKeyError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000;
+}
+
+// Converts an invitation document into the safe public shape (the secret token is never included).
 function toInviteDto(invite: InviteRecord): InviteDto {
   return {
     id: String(invite._id),
@@ -37,7 +55,9 @@ function toInviteDto(invite: InviteRecord): InviteDto {
   };
 }
 
-// Creates an invitation for a manager or staff member.
+// ---------- Create ----------
+
+// An owner invites a manager or staff member to join the business.
 export async function createInvite(
   auth: AuthContext,
   input: CreateInviteInput,
@@ -46,22 +66,30 @@ export async function createInvite(
     throw AppError.forbidden();
   }
 
-  const locations = await LocationModel.find({
-    _id: { $in: input.locationIds },
-    orgId: auth.orgId,
-  }).select('_id');
+  // Keep each location only once, even if the same one was sent twice.
+  const locationIds = [...new Set(input.locationIds)];
 
-  if (locations.length !== new Set(input.locationIds).size) {
+  // Every chosen location must belong to the owner's OWN business.
+  const locations = await LocationModel.find({ _id: { $in: locationIds }, orgId: auth.orgId })
+    .select('_id')
+    .lean();
+  if (locations.length !== locationIds.length) {
     throw AppError.badRequest('Every selected location must belong to your business.');
   }
 
-  const existing = await InviteModel.findOne({
-    orgId: auth.orgId,
-    email: input.email,
-    status: 'pending',
-  });
+  // Someone who already has an account cannot be invited: they would not be able to accept.
+  if (await UserModel.exists({ email: input.email })) {
+    throw AppError.conflict('This email already has an account. Ask them to sign in instead.');
+  }
 
-  if (existing) {
+  // An invitation that ran out of time stays "pending" in the database. Mark old ones as expired,
+  // otherwise they would block a new invitation for the same email forever.
+  await InviteModel.updateMany(
+    { orgId: auth.orgId, email: input.email, status: 'pending', expiresAt: { $lte: new Date() } },
+    { $set: { status: 'expired' } },
+  );
+
+  if (await InviteModel.exists({ orgId: auth.orgId, email: input.email, status: 'pending' })) {
     throw AppError.conflict('A pending invitation already exists for this email.');
   }
 
@@ -75,19 +103,31 @@ export async function createInvite(
     throw AppError.unauthorized();
   }
 
+  // The secret link token: we email the token and save only its fingerprint.
   const { token, tokenHash } = createOpaqueToken();
-  const invite = await InviteModel.create({
-    orgId: auth.orgId,
-    inviterId: auth.userId,
-    email: input.email,
-    role: input.role,
-    locationIds: input.locationIds,
-    tokenHash,
-    expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
-  });
+
+  let invite: InviteRecord;
+  try {
+    invite = await InviteModel.create({
+      orgId: auth.orgId,
+      inviterId: auth.userId,
+      email: input.email,
+      role: input.role,
+      locationIds,
+      tokenHash,
+      expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
+    });
+  } catch (err) {
+    // Two owners invited the same email at the very same moment.
+    if (isDuplicateKeyError(err)) {
+      throw AppError.conflict('A pending invitation already exists for this email.');
+    }
+    throw err;
+  }
 
   await sendInvitationEmail(
-    { name: inviter.name, email: input.email },
+    { email: input.email },
+    inviter.name,
     organization.name,
     token,
     INVITE_DAYS,
@@ -96,7 +136,9 @@ export async function createInvite(
   return toInviteDto(invite);
 }
 
-// Lists all invitations of the signed-in person's business.
+// ---------- List ----------
+
+// All invitations of the owner's business, newest first.
 export async function listInvites(auth: AuthContext): Promise<InviteDto[]> {
   if (auth.role !== 'owner') {
     throw AppError.forbidden();
@@ -109,6 +151,7 @@ export async function listInvites(auth: AuthContext): Promise<InviteDto[]> {
     email: invite.email,
     role: invite.role as 'manager' | 'staff',
     locationIds: invite.locationIds.map(String),
+    // A pending invitation whose time has run out is shown as "expired".
     status:
       invite.status === 'pending' && invite.expiresAt.getTime() <= Date.now()
         ? 'expired'
@@ -118,46 +161,67 @@ export async function listInvites(auth: AuthContext): Promise<InviteDto[]> {
   }));
 }
 
-// Cancels a pending invitation.
+// ---------- Revoke ----------
+
+// The owner cancels an invitation that has not been used yet.
 export async function revokeInvite(auth: AuthContext, inviteId: string): Promise<void> {
   if (auth.role !== 'owner') {
     throw AppError.forbidden();
   }
 
-  const invite = await InviteModel.findOneAndUpdate(
-    {
-      _id: inviteId,
-      orgId: auth.orgId,
-      status: 'pending',
-    },
+  // Only a pending invitation of THIS business can be cancelled; anything else looks like "not found".
+  const result = await InviteModel.updateOne(
+    { _id: inviteId, orgId: auth.orgId, status: 'pending' },
     { $set: { status: 'revoked' } },
   );
-
-  if (!invite) {
+  if (result.modifiedCount !== 1) {
     throw AppError.notFound('Invitation not found.');
   }
 }
 
-// Accepts an invitation and signs the new person in.
+// ---------- Accept ----------
+
+// The invited person opens the link, chooses a name and password, and is signed in.
 export async function acceptInvite(
   input: AcceptInviteInput,
   meta: { ip?: string; userAgent?: string },
 ): Promise<AuthResult> {
-  const invite = await InviteModel.findOneAndUpdate(
-    {
-      tokenHash: hashToken(input.token),
-      status: 'pending',
-      expiresAt: { $gt: new Date() },
-    },
-    {
-      $set: { status: 'accepted' },
-      $unset: { tokenHash: 1 },
-    },
-  );
+  const tokenHash = hashToken(input.token);
 
+  // "Claim" the invitation: switch it from pending to accepted in ONE step. If two people open the
+  // link at the same moment, only one update changes anything (modifiedCount is 1), so the link
+  // works only once. The token is NOT removed from the record: the unique token index would
+  // break if several records had no token, and status "accepted" already blocks reuse.
+  const claimed = await InviteModel.updateOne(
+    { tokenHash, status: 'pending', expiresAt: { $gt: new Date() } },
+    { $set: { status: 'accepted' } },
+  );
+  if (claimed.modifiedCount !== 1) {
+    throw AppError.badRequest('This invitation link is not valid or has expired.');
+  }
+
+  const invite = await InviteModel.findOne({ tokenHash });
   if (!invite) {
     throw AppError.badRequest('This invitation link is not valid or has expired.');
   }
+  const role = invite.role as 'manager' | 'staff';
+
+  // The owner may have deleted a location after sending the invitation. Keep only locations that
+  // still exist in this business.
+  const stillThere = await LocationModel.find({
+    _id: { $in: invite.locationIds },
+    orgId: invite.orgId,
+  })
+    .select('_id')
+    .lean();
+  if (stillThere.length === 0) {
+    // Nothing is left to give this person access to, so this invitation can never work.
+    await InviteModel.updateOne({ _id: invite._id }, { $set: { status: 'revoked' } });
+    throw AppError.badRequest(
+      'The locations for this invitation no longer exist. Please ask for a new invitation.',
+    );
+  }
+  const locationIds = stillThere.map((l) => l._id);
 
   let user: UserRecord;
   try {
@@ -166,23 +230,26 @@ export async function acceptInvite(
       name: input.name,
       email: invite.email,
       passwordHash: await hashPassword(input.password),
-      role: invite.role,
-      locationIds: invite.locationIds,
-      emailVerified: false,
+      role,
+      locationIds,
+      // The person received the link at this address, so the address is confirmed already.
+      emailVerified: true,
     });
-  } catch (error) {
+  } catch (err) {
+    // The account could not be created: open the invitation again so the link still works.
     await InviteModel.updateOne(
       { _id: invite._id, status: 'accepted' },
-      {
-        $set: {
-          status: 'pending',
-          tokenHash: hashToken(input.token),
-        },
-      },
+      { $set: { status: 'pending' } },
     );
-    throw error;
+    if (isDuplicateKeyError(err)) {
+      throw AppError.conflict('An account with this email already exists. Please sign in instead.');
+    }
+    throw err;
   }
 
+  await InviteModel.updateOne({ _id: invite._id }, { $set: { acceptedByUserId: user._id } });
+
+  // Sign the new person in, the same way login does (see auth.service.ts).
   const refresh = createOpaqueToken();
   await SessionModel.create({
     userId: user._id,
@@ -196,7 +263,7 @@ export async function acceptInvite(
   const accessToken = signAccessToken({
     userId: String(user._id),
     orgId: String(user.orgId),
-    role: invite.role as 'manager' | 'staff',
+    role,
   });
 
   return {
@@ -204,10 +271,10 @@ export async function acceptInvite(
       id: String(user._id),
       name: user.name,
       email: user.email,
-      role: invite.role as 'manager' | 'staff',
+      role,
       orgId: String(user.orgId),
       emailVerified: user.emailVerified,
-      locationIds: invite.locationIds.map(String),
+      locationIds: locationIds.map(String),
     },
     accessToken,
     refreshToken: refresh.token,
