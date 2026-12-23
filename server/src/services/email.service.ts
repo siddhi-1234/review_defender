@@ -9,6 +9,7 @@ import { logger } from '../utils/logger.js';
 
 // ---------- The shape of an email, and of anything that can send one ----------
 
+// One plain-text email.
 export interface EmailMessage {
   to: string;
   subject: string;
