@@ -48,7 +48,7 @@ export const requestMeta = (req: Request): RequestMeta => ({
 //  Website: both tokens travel in httpOnly cookies. The body has only the person and the short
 //           access token, so scripts in the page can never read the long-lived refresh token.
 //  Mobile app: no cookies; both tokens are in the body.
-function sendSession(req: Request, res: Response, status: number, result: AuthResult) {
+export function sendSession(req: Request, res: Response, status: number, result: AuthResult) {
   if (isMobileClient(req)) {
     return res.status(status).json({
       user: result.user,
