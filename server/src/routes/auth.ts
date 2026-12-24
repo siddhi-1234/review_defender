@@ -39,7 +39,7 @@ export const authRouter = Router();
 export const isMobileClient = (req: Request) => req.get('x-client-type') === 'mobile';
 
 // Facts about the caller, saved with the login session.
-const requestMeta = (req: Request): RequestMeta => ({
+export const requestMeta = (req: Request): RequestMeta => ({
   ip: req.ip,
   userAgent: req.get('user-agent'),
 });
@@ -50,13 +50,11 @@ const requestMeta = (req: Request): RequestMeta => ({
 //  Mobile app: no cookies; both tokens are in the body.
 function sendSession(req: Request, res: Response, status: number, result: AuthResult) {
   if (isMobileClient(req)) {
-    return res
-      .status(status)
-      .json({
-        user: result.user,
-        accessToken: result.accessToken,
-        refreshToken: result.refreshToken,
-      });
+    return res.status(status).json({
+      user: result.user,
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    });
   }
   setAuthCookies(res, result.accessToken, result.refreshToken);
   return res.status(status).json({ user: result.user, accessToken: result.accessToken });
@@ -145,11 +143,9 @@ authRouter.post(
   validate({ body: forgotPasswordSchema }),
   asyncHandler(async (req, res) => {
     await accountService.forgotPassword(req.body.email);
-    res
-      .status(202)
-      .json({
-        message: 'If an account with that email exists, we have sent a link to reset the password.',
-      });
+    res.status(202).json({
+      message: 'If an account with that email exists, we have sent a link to reset the password.',
+    });
   }),
 );
 
