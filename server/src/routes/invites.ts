@@ -1,3 +1,8 @@
+/* It adds the four invitation routes:
+Accept is public and signs the new person in.
+Create, list and cancel are for owners only.
+The owner-only check is written once for everything after /accept. */
+
 import { Router } from 'express';
 import { acceptInviteSchema, createInviteSchema, idParamSchema } from '@rd/shared';
 import { authenticate, getAuth } from '../middleware/authenticate.js';
