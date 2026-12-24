@@ -6,19 +6,23 @@ token is never put in the body, so scripts on the page cannot read it.
 For the mobile app (header X-Client-Type: mobile), both tokens come 
 in the body. */
 
-
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import {
-    forgotPasswordSchema,
-    loginSchema,
-    refreshSchema,
-    registerSchema,
-    resetPasswordSchema,
-    verifyEmailSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  refreshSchema,
+  registerSchema,
+  resetPasswordSchema,
+  verifyEmailSchema,
 } from '@rd/shared';
 import { authenticate, getAuth } from '../middleware/authenticate.js';
-import { emailActionLimiter, loginLimiter, registerLimiter, tokenLimiter } from '../middleware/rateLimit.js';
+import {
+  emailActionLimiter,
+  loginLimiter,
+  registerLimiter,
+  tokenLimiter,
+} from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import * as accountService from '../services/account.service.js';
 import * as authService from '../services/auth.service.js';
@@ -32,121 +36,132 @@ export const authRouter = Router();
 
 // The mobile app has no cookies. It says so with the header "X-Client-Type: mobile" and then
 // gets its tokens in the response body (and sends the refresh token in the request body).
-const isMobileClient = (req: Request) => req.get('x-client-type') === 'mobile';
+export const isMobileClient = (req: Request) => req.get('x-client-type') === 'mobile';
 
 // Facts about the caller, saved with the login session.
-const requestMeta = (req: Request): RequestMeta => ({ ip: req.ip, userAgent: req.get('user-agent') });
+const requestMeta = (req: Request): RequestMeta => ({
+  ip: req.ip,
+  userAgent: req.get('user-agent'),
+});
 
 // Sends the result of a sign-in back to the caller.
 //  Website: both tokens travel in httpOnly cookies. The body has only the person and the short
 //           access token, so scripts in the page can never read the long-lived refresh token.
 //  Mobile app: no cookies; both tokens are in the body.
 function sendSession(req: Request, res: Response, status: number, result: AuthResult) {
-    if (isMobileClient(req)) {
-        return res
-            .status(status)
-            .json({ user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken });
-    }
-    setAuthCookies(res, result.accessToken, result.refreshToken);
-    return res.status(status).json({ user: result.user, accessToken: result.accessToken });
+  if (isMobileClient(req)) {
+    return res
+      .status(status)
+      .json({
+        user: result.user,
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+      });
+  }
+  setAuthCookies(res, result.accessToken, result.refreshToken);
+  return res.status(status).json({ user: result.user, accessToken: result.accessToken });
 }
 
 // POST /api/v1/auth/register : create a business and its first owner, and sign them in.
 authRouter.post(
-    '/register',
-    registerLimiter,
-    validate({ body: registerSchema }),
-    asyncHandler(async (req, res) => {
-        sendSession(req, res, 201, await authService.register(req.body, requestMeta(req)));
-    }),
+  '/register',
+  registerLimiter,
+  validate({ body: registerSchema }),
+  asyncHandler(async (req, res) => {
+    sendSession(req, res, 201, await authService.register(req.body, requestMeta(req)));
+  }),
 );
 
 // POST /api/v1/auth/login : sign in with email and password.
 authRouter.post(
-    '/login',
-    loginLimiter,
-    validate({ body: loginSchema }),
-    asyncHandler(async (req, res) => {
-        sendSession(req, res, 200, await authService.login(req.body, requestMeta(req)));
-    }),
+  '/login',
+  loginLimiter,
+  validate({ body: loginSchema }),
+  asyncHandler(async (req, res) => {
+    sendSession(req, res, 200, await authService.login(req.body, requestMeta(req)));
+  }),
 );
 
 // POST /api/v1/auth/refresh : swap the refresh token (cookie or body) for a new pair of tokens.
 authRouter.post(
-    '/refresh',
-    validate({ body: refreshSchema }),
-    asyncHandler(async (req, res) => {
-        const token = readRefreshToken(req);
-        if (!token) throw AppError.unauthorized();
-        sendSession(req, res, 200, await authService.refresh(token, requestMeta(req)));
-    }),
+  '/refresh',
+  validate({ body: refreshSchema }),
+  asyncHandler(async (req, res) => {
+    const token = readRefreshToken(req);
+    if (!token) throw AppError.unauthorized();
+    sendSession(req, res, 200, await authService.refresh(token, requestMeta(req)));
+  }),
 );
 
 // POST /api/v1/auth/logout : end this session and clear the cookies. Safe to call twice.
 authRouter.post(
-    '/logout',
-    asyncHandler(async (req, res) => {
-        await authService.logout(readRefreshToken(req));
-        clearAuthCookies(res);
-        res.status(204).end();
-    }),
+  '/logout',
+  asyncHandler(async (req, res) => {
+    await authService.logout(readRefreshToken(req));
+    clearAuthCookies(res);
+    res.status(204).end();
+  }),
 );
 
 // GET /api/v1/auth/me : who is signed in right now.
 authRouter.get(
-    '/me',
-    authenticate,
-    asyncHandler(async (req, res) => {
-        res.json({ user: await authService.getMe(getAuth(req).userId) });
-    }),
+  '/me',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    res.json({ user: await authService.getMe(getAuth(req).userId) });
+  }),
 );
 
 // ---------- Emails: confirm the address and reset a forgotten password ----------
 
 // POST /api/v1/auth/verify-email : the person opened the "confirm your email" link.
 authRouter.post(
-    '/verify-email',
-    tokenLimiter,
-    validate({ body: verifyEmailSchema }),
-    asyncHandler(async (req, res) => {
-        await accountService.verifyEmail(req.body.token);
-        res.json({ ok: true });
-    }),
+  '/verify-email',
+  tokenLimiter,
+  validate({ body: verifyEmailSchema }),
+  asyncHandler(async (req, res) => {
+    await accountService.verifyEmail(req.body.token);
+    res.json({ ok: true });
+  }),
 );
 
 // POST /api/v1/auth/resend-verification : a signed-in person asks for a new confirmation email.
 authRouter.post(
-    '/resend-verification',
-    emailActionLimiter,
-    authenticate,
-    asyncHandler(async (req, res) => {
-        await accountService.resendVerification(getAuth(req).userId);
-        res.json({ ok: true });
-    }),
+  '/resend-verification',
+  emailActionLimiter,
+  authenticate,
+  asyncHandler(async (req, res) => {
+    await accountService.resendVerification(getAuth(req).userId);
+    res.json({ ok: true });
+  }),
 );
 
 // POST /api/v1/auth/forgot-password : ask for a reset link.
 // The answer is ALWAYS the same (status 202), whether or not the email has an account, so this
 // page cannot be used to find out who is registered.
 authRouter.post(
-    '/forgot-password',
-    emailActionLimiter,
-    validate({ body: forgotPasswordSchema }),
-    asyncHandler(async (req, res) => {
-        await accountService.forgotPassword(req.body.email);
-        res.status(202).json({ message: 'If an account with that email exists, we have sent a link to reset the password.' });
-    }),
+  '/forgot-password',
+  emailActionLimiter,
+  validate({ body: forgotPasswordSchema }),
+  asyncHandler(async (req, res) => {
+    await accountService.forgotPassword(req.body.email);
+    res
+      .status(202)
+      .json({
+        message: 'If an account with that email exists, we have sent a link to reset the password.',
+      });
+  }),
 );
 
 // POST /api/v1/auth/reset-password : choose a new password with the token from the email.
 // All sessions of the person were ended, so we also clear the cookies of this browser.
 authRouter.post(
-    '/reset-password',
-    tokenLimiter,
-    validate({ body: resetPasswordSchema }),
-    asyncHandler(async (req, res) => {
-        await accountService.resetPassword(req.body.token, req.body.password);
-        clearAuthCookies(res);
-        res.status(204).end();
-    }),
+  '/reset-password',
+  tokenLimiter,
+  validate({ body: resetPasswordSchema }),
+  asyncHandler(async (req, res) => {
+    await accountService.resetPassword(req.body.token, req.body.password);
+    clearAuthCookies(res);
+    res.status(204).end();
+  }),
 );
