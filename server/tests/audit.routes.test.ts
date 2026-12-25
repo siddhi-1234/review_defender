@@ -1,3 +1,13 @@
+/* 5 tests with real requests and a real database. They check that:
+location events are recorded in order, with the actor, the entity and 
+the address;
+nothing is written when an action is invalid, forbidden or aimed at 
+something that doesn't exist;
+each business's entries stay separate;
+invitation events are recorded, and the secret token never appears in 
+the log;
+nothing is written for a refused invitation. */
+
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
