@@ -17,14 +17,10 @@ import {
   verifyEmailSchema,
 } from '@rd/shared';
 import { authenticate, getAuth } from '../middleware/authenticate.js';
-import {
-  emailActionLimiter,
-  loginLimiter,
-  registerLimiter,
-  tokenLimiter,
-} from '../middleware/rateLimit.js';
+import { emailActionLimiter, loginLimiter, registerLimiter, tokenLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import * as accountService from '../services/account.service.js';
+import { recordAuditEvent } from '../services/audit.service.js';
 import * as authService from '../services/auth.service.js';
 import type { AuthResult, RequestMeta } from '../services/auth.service.js';
 import { AppError } from '../utils/AppError.js';
@@ -39,10 +35,7 @@ export const authRouter = Router();
 export const isMobileClient = (req: Request) => req.get('x-client-type') === 'mobile';
 
 // Facts about the caller, saved with the login session.
-export const requestMeta = (req: Request): RequestMeta => ({
-  ip: req.ip,
-  userAgent: req.get('user-agent'),
-});
+export const requestMeta = (req: Request): RequestMeta => ({ ip: req.ip, userAgent: req.get('user-agent') });
 
 // Sends the result of a sign-in back to the caller.
 //  Website: both tokens travel in httpOnly cookies. The body has only the person and the short
@@ -50,11 +43,9 @@ export const requestMeta = (req: Request): RequestMeta => ({
 //  Mobile app: no cookies; both tokens are in the body.
 export function sendSession(req: Request, res: Response, status: number, result: AuthResult) {
   if (isMobileClient(req)) {
-    return res.status(status).json({
-      user: result.user,
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-    });
+    return res
+      .status(status)
+      .json({ user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken });
   }
   setAuthCookies(res, result.accessToken, result.refreshToken);
   return res.status(status).json({ user: result.user, accessToken: result.accessToken });
@@ -66,7 +57,10 @@ authRouter.post(
   registerLimiter,
   validate({ body: registerSchema }),
   asyncHandler(async (req, res) => {
-    sendSession(req, res, 201, await authService.register(req.body, requestMeta(req)));
+    const result = await authService.register(req.body, requestMeta(req));
+    // The new person created the business themselves, so they are the actor.
+    await recordAuditEvent({ orgId: result.user.orgId, actorId: result.user.id, action: 'user.registered', entity: 'user', entityId: result.user.id, ip: req.ip });
+    sendSession(req, res, 201, result);
   }),
 );
 
@@ -118,7 +112,8 @@ authRouter.post(
   tokenLimiter,
   validate({ body: verifyEmailSchema }),
   asyncHandler(async (req, res) => {
-    await accountService.verifyEmail(req.body.token);
+    const who = await accountService.verifyEmail(req.body.token);
+    await recordAuditEvent({ orgId: who.orgId, actorId: who.userId, action: 'email.verified', entity: 'user', entityId: who.userId, ip: req.ip });
     res.json({ ok: true });
   }),
 );
@@ -143,9 +138,7 @@ authRouter.post(
   validate({ body: forgotPasswordSchema }),
   asyncHandler(async (req, res) => {
     await accountService.forgotPassword(req.body.email);
-    res.status(202).json({
-      message: 'If an account with that email exists, we have sent a link to reset the password.',
-    });
+    res.status(202).json({ message: 'If an account with that email exists, we have sent a link to reset the password.' });
   }),
 );
 
@@ -156,7 +149,9 @@ authRouter.post(
   tokenLimiter,
   validate({ body: resetPasswordSchema }),
   asyncHandler(async (req, res) => {
-    await accountService.resetPassword(req.body.token, req.body.password);
+    const who = await accountService.resetPassword(req.body.token, req.body.password);
+    // A password change is a sensitive action: the log says who it was and from where.
+    await recordAuditEvent({ orgId: who.orgId, actorId: who.userId, action: 'password.reset', entity: 'user', entityId: who.userId, ip: req.ip });
     clearAuthCookies(res);
     res.status(204).end();
   }),
