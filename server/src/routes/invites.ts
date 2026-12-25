@@ -9,6 +9,7 @@ import { authenticate, getAuth } from '../middleware/authenticate.js';
 import { tokenLimiter } from '../middleware/rateLimit.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
+import { recordAuditEvent } from '../services/audit.service.js';
 import * as inviteService from '../services/invite.service.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requestMeta, sendSession } from './auth.js';
@@ -26,7 +27,10 @@ invitesRouter.post(
   tokenLimiter,
   validate({ body: acceptInviteSchema }),
   asyncHandler(async (req, res) => {
-    sendSession(req, res, 201, await inviteService.acceptInvite(req.body, requestMeta(req)));
+    const result = await inviteService.acceptInvite(req.body, requestMeta(req));
+    // The new person did this themselves, so they are the actor.
+    await recordAuditEvent({ orgId: result.user.orgId, actorId: result.user.id, action: 'invite.accepted', entity: 'user', entityId: result.user.id, ip: req.ip });
+    sendSession(req, res, 201, result);
   }),
 );
 
@@ -39,7 +43,9 @@ invitesRouter.post(
   '/',
   validate({ body: createInviteSchema }),
   asyncHandler(async (req, res) => {
-    const invite = await inviteService.createInvite(getAuth(req), req.body);
+    const auth = getAuth(req);
+    const invite = await inviteService.createInvite(auth, req.body);
+    await recordAuditEvent({ orgId: auth.orgId, actorId: auth.userId, action: 'invite.sent', entity: 'invite', entityId: invite.id, ip: req.ip });
     res.status(201).json({ invite });
   }),
 );
@@ -57,7 +63,9 @@ invitesRouter.delete(
   '/:id',
   validate({ params: idParamSchema }),
   asyncHandler(async (req, res) => {
-    await inviteService.revokeInvite(getAuth(req), req.params.id);
+    const auth = getAuth(req);
+    await inviteService.revokeInvite(auth, req.params.id);
+    await recordAuditEvent({ orgId: auth.orgId, actorId: auth.userId, action: 'invite.revoked', entity: 'invite', entityId: req.params.id, ip: req.ip });
     res.status(204).end();
   }),
 );
