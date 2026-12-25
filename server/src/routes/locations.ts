@@ -10,6 +10,7 @@ import { createLocationSchema, idParamSchema, updateLocationSchema } from '@rd/s
 import { authenticate, getAuth } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { validate } from '../middleware/validate.js';
+import { recordAuditEvent } from '../services/audit.service.js';
 import * as locationService from '../services/location.service.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -46,7 +47,10 @@ locationsRouter.post(
     requireRole('owner'),
     validate({ body: createLocationSchema }),
     asyncHandler(async (req, res) => {
-        const location = await locationService.createLocation(getAuth(req), req.body);
+        const auth = getAuth(req);
+        const location = await locationService.createLocation(auth, req.body);
+        // Write the action into the audit log (who, what, when, from where).
+        await recordAuditEvent({ orgId: auth.orgId, actorId: auth.userId, action: 'location.created', entity: 'location', entityId: location.id, ip: req.ip });
         res.status(201).json({ location });
     }),
 );
@@ -58,7 +62,9 @@ locationsRouter.patch(
     requireRole('owner'),
     validate({ params: idParamSchema, body: updateLocationSchema }),
     asyncHandler(async (req, res) => {
-        const location = await locationService.updateLocation(getAuth(req), req.params.id, req.body);
+        const auth = getAuth(req);
+        const location = await locationService.updateLocation(auth, req.params.id, req.body);
+        await recordAuditEvent({ orgId: auth.orgId, actorId: auth.userId, action: 'location.updated', entity: 'location', entityId: location.id, ip: req.ip });
         res.json({ location });
     }),
 );
@@ -69,7 +75,9 @@ locationsRouter.delete(
     requireRole('owner'),
     validate({ params: idParamSchema }),
     asyncHandler(async (req, res) => {
-        await locationService.deleteLocation(getAuth(req), req.params.id);
+        const auth = getAuth(req);
+        await locationService.deleteLocation(auth, req.params.id);
+        await recordAuditEvent({ orgId: auth.orgId, actorId: auth.userId, action: 'location.deleted', entity: 'location', entityId: req.params.id, ip: req.ip });
         res.status(204).end();
     }),
 );
