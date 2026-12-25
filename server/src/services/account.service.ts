@@ -16,12 +16,14 @@ const RESET_MINUTES = 60; // how long a "reset your password" link works
 // We look for the user whose saved fingerprint matches the token and has not expired, and mark the
 // email as confirmed in ONE step. Doing it in one step means a link works only once, even when it
 // is opened twice at the very same moment.
-export async function verifyEmail(token: string): Promise<void> {
+// It answers with the id of the person and of their business, so the route can write the audit log.
+export async function verifyEmail(token: string): Promise<{ userId: string; orgId: string }> {
     const user = await UserModel.findOneAndUpdate(
         { emailVerifyTokenHash: hashToken(token), emailVerifyExpiresAt: { $gt: new Date() } },
         { $set: { emailVerified: true }, $unset: { emailVerifyTokenHash: 1, emailVerifyExpiresAt: 1 } },
     );
     if (!user) throw AppError.badRequest('This confirmation link is not valid or has expired.');
+    return { userId: String(user._id), orgId: String(user.orgId) };
 }
 
 // A signed-in person asks for a new "confirm your email" message. The new link replaces the old one.
@@ -59,7 +61,8 @@ export async function forgotPassword(email: string): Promise<void> {
 }
 
 // Step 2: the person opened the link and typed a new password.
-export async function resetPassword(token: string, newPassword: string): Promise<void> {
+// It answers with the id of the person and of their business, so the route can write the audit log.
+export async function resetPassword(token: string, newPassword: string): Promise<{ userId: string; orgId: string }> {
     // Hash first, so a password that is too long is refused before the link is used up.
     const passwordHash = await hashPassword(newPassword);
 
@@ -72,4 +75,5 @@ export async function resetPassword(token: string, newPassword: string): Promise
 
     // Whoever knew the old password (maybe a thief) is signed out everywhere.
     await SessionModel.deleteMany({ userId: user._id });
+    return { userId: String(user._id), orgId: String(user.orgId) };
 }
