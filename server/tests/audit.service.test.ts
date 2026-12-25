@@ -1,3 +1,6 @@
+/* One test that checks an audit entry is saved with its business, 
+action and related entity. */
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Types } from 'mongoose';
 import { AuditLogModel, OrganizationModel } from '../src/models/index.js';
