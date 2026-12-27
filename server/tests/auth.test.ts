@@ -24,7 +24,7 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const app = createApp();
 
-
+// A valid sign-up that the tests reuse.
 const signup = {
     name: 'Priya Sharma',
     email: 'priya@glowsalon.test',
