@@ -1,3 +1,7 @@
+/* Adds 17 tests verifying query schema validation, newest-first sorting,
+ pagination, action filtering, tenant isolation, actor name lookups, 
+ role checks, and tie-breaker ordering. */
+
 import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { auditLogQuerySchema } from '@rd/shared';
