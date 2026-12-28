@@ -30,9 +30,21 @@ function getPasswordStrength(pw: string) {
     return { score, label: pw ? labels[score] : 'At least 8 characters', color: colors[score] };
 }
 
+function formatApiError(err: ApiError): string {
+    if (err.details && typeof err.details === 'object') {
+        const fieldMessages = Object.values(err.details as Record<string, unknown>)
+            .flatMap((v) => (Array.isArray(v) ? v : [v]))
+            .filter((v): v is string => typeof v === 'string' && v.length > 0);
+        if (fieldMessages.length > 0) {
+            return fieldMessages[0];
+        }
+    }
+    return err.message;
+}
+
 export default function SignupPage() {
     const router = useRouter();
-    const [businessName, setBusinessName] = useState('');
+    const [organizationName, setOrganizationName] = useState('');
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -51,7 +63,7 @@ export default function SignupPage() {
             await api<RegisterResponse>('/auth/register', {
                 method: 'POST',
                 body: JSON.stringify({
-                    businessName: businessName.trim(),
+                    organizationName: organizationName.trim(),
                     name: name.trim(),
                     email: email.trim(),
                     password,
@@ -60,7 +72,7 @@ export default function SignupPage() {
             router.push('/onboarding');
         } catch (err) {
             if (err instanceof ApiError) {
-                setError(err.message);
+                setError(formatApiError(err));
             } else {
                 setError('Could not create your account. Please try again.');
             }
@@ -89,12 +101,12 @@ export default function SignupPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
                 <Input
                     label="Business or brand name"
-                    name="businessName"
+                    name="organizationName"
                     type="text"
                     required
-                    value={businessName}
-                    onChange={(e) => setBusinessName(e.target.value)}
-                    placeholder="Glow Salon"
+                    value={organizationName}
+                    onChange={(e) => setOrganizationName(e.target.value)}
+                    placeholder="Herbal Saloon"
                 />
 
                 <Input
@@ -104,7 +116,7 @@ export default function SignupPage() {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Siddhi Patil"
+                    placeholder="Rakesh Patel"
                 />
 
                 <Input
@@ -115,7 +127,7 @@ export default function SignupPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="owner@glowsalon.com"
+                    placeholder="rakeshPatel543@gmail.com"
                 />
 
                 <div className="space-y-2">
@@ -140,7 +152,6 @@ export default function SignupPage() {
                         </button>
                     </div>
 
-                    {/* Interactive Password Strength Bar */}
                     <div className="space-y-1">
                         <div className="grid grid-cols-4 gap-1.5">
                             {[1, 2, 3, 4].map((step) => (
