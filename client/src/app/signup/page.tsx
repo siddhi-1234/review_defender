@@ -2,17 +2,45 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useState } from 'react';
-import { api, ApiError } from '@/lib/api';
+import { FormEvent, useMemo, useState } from 'react';
+import { AuthShell } from '@/components/auth/AuthShell';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { api, ApiError } from '@/lib/api';
 
-export default function LoginPage() {
+interface RegisterResponse {
+    user?: {
+        id?: string;
+        name?: string;
+        email?: string;
+        role?: string;
+        orgId?: string;
+    };
+}
+
+function getPasswordStrength(pw: string) {
+    let score = 0;
+    if (pw.length >= 8) score += 1;
+    if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
+    if (/\d/.test(pw)) score += 1;
+    if (/[^A-Za-z0-9]/.test(pw)) score += 1;
+
+    const labels = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'];
+    const colors = ['bg-slate-200', 'bg-red-500', 'bg-amber-500', 'bg-sky-500', 'bg-emerald-500'];
+    return { score, label: pw ? labels[score] : 'At least 8 characters', color: colors[score] };
+}
+
+export default function SignupPage() {
     const router = useRouter();
+    const [businessName, setBusinessName] = useState('');
+    const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
+
+    const strength = useMemo(() => getPasswordStrength(password), [password]);
 
     async function handleSubmit(e: FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -20,19 +48,21 @@ export default function LoginPage() {
         setSubmitting(true);
 
         try {
-            await api('/auth/login', {
+            await api<RegisterResponse>('/auth/register', {
                 method: 'POST',
                 body: JSON.stringify({
+                    businessName: businessName.trim(),
+                    name: name.trim(),
                     email: email.trim(),
                     password,
                 }),
             });
-            router.push('/dashboard');
+            router.push('/onboarding');
         } catch (err) {
             if (err instanceof ApiError) {
                 setError(err.message);
             } else {
-                setError('Unable to sign in. Please try again.');
+                setError('Could not create your account. Please try again.');
             }
         } finally {
             setSubmitting(false);
@@ -40,56 +70,112 @@ export default function LoginPage() {
     }
 
     return (
-        <main className="min-h-screen flex items-center justify-center px-4 py-12">
-            <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900/70 p-8 shadow-xl">
-                <div className="mb-6">
-                    <p className="text-xs uppercase tracking-wider text-slate-400">Review Defender</p>
-                    <h1 className="mt-1 text-2xl font-semibold text-white">Sign in</h1>
-                    <p className="mt-1 text-sm text-slate-400">
-                        Access your organization dashboard.
-                    </p>
+        <AuthShell
+            badge="Get started"
+            title="Create your organization"
+            subtitle="Set up your owner account and launch your first location in under a minute."
+            footer={
+                <>
+                    Already have an account?{' '}
+                    <Link
+                        href="/login"
+                        className="font-semibold text-sky-700 hover:text-sky-800 underline underline-offset-4"
+                    >
+                        Sign in
+                    </Link>
+                </>
+            }
+        >
+            <form onSubmit={handleSubmit} className="space-y-4">
+                <Input
+                    label="Business or brand name"
+                    name="businessName"
+                    type="text"
+                    required
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder="Glow Salon"
+                />
+
+                <Input
+                    label="Your full name"
+                    name="name"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Siddhi Patil"
+                />
+
+                <Input
+                    label="Work email"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="owner@glowsalon.com"
+                />
+
+                <div className="space-y-2">
+                    <div className="relative">
+                        <Input
+                            label="Password"
+                            name="password"
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            autoComplete="new-password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Create a strong password"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            className="absolute right-3 top-[34px] text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                            {showPassword ? 'Hide' : 'Show'}
+                        </button>
+                    </div>
+
+                    {/* Interactive Password Strength Bar */}
+                    <div className="space-y-1">
+                        <div className="grid grid-cols-4 gap-1.5">
+                            {[1, 2, 3, 4].map((step) => (
+                                <div
+                                    key={step}
+                                    className={`h-1.5 rounded-full transition-all duration-300 ${strength.score >= step ? strength.color : 'bg-slate-200'
+                                        }`}
+                                />
+                            ))}
+                        </div>
+                        <p className="text-xs text-slate-500 flex justify-between">
+                            <span>Password strength</span>
+                            <span className="font-medium text-slate-700">{strength.label}</span>
+                        </p>
+                    </div>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <Input
-                        label="Work email"
-                        name="email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="owner@glowsalon.com"
-                    />
-                    <Input
-                        label="Password"
-                        name="password"
-                        type="password"
-                        required
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                    />
+                {error && (
+                    <div
+                        role="alert"
+                        className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+                    >
+                        <span className="mt-0.5 font-bold">!</span>
+                        <span>{error}</span>
+                    </div>
+                )}
 
-                    {error && (
-                        <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-                            {error}
-                        </p>
-                    )}
-
-                    <Button type="submit" disabled={submitting} className="w-full">
-                        {submitting ? 'Signing in...' : 'Sign in'}
-                    </Button>
-                </form>
-
-                <p className="mt-6 text-center text-sm text-slate-400">
-                    Need an account?{' '}
-                    <Link href="/signup" className="text-white underline underline-offset-4 hover:text-slate-200">
-                        Create workspace
-                    </Link>
-                </p>
-            </div>
-        </main>
+                <Button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full h-11 rounded-xl font-medium shadow-sm transition-all active:scale-[0.99]"
+                >
+                    {submitting ? 'Creating workspace...' : 'Create workspace & continue →'}
+                </Button>
+            </form>
+        </AuthShell>
     );
 }
