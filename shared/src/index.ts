@@ -8,6 +8,8 @@ export * from './roles';
 export * from './auth';
 export * from './location';
 export * from './invite';
+export * from './audit';
+
 
 /** Every API error uses this shape, so web and mobile clients handle errors the same way. */
 export interface ApiErrorBody {
