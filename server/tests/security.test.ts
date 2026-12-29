@@ -50,6 +50,7 @@ describe('TC-SEC-001: cross-tenant isolation', () => {
         const locB = await LocationModel.create({
             orgId: orgB._id,
             name: 'Org B Branch',
+            timezone: 'Asia/Kolkata',
         });
 
         const tokenA = signAccessToken({
@@ -74,8 +75,9 @@ describe('TC-SEC-001: cross-tenant isolation', () => {
         const createRes = await request(app)
             .post('/api/v1/locations')
             .set('Authorization', `Bearer ${tokenA}`)
-            .send({ name: 'Scoped To A', orgId: String(orgB._id) });
+            .send({ name: 'Scoped To A', timezone: 'Asia/Kolkata', orgId: String(orgB._id) });
         expect([200, 201]).toContain(createRes.status);
+
 
         const created = await LocationModel.findOne({ name: 'Scoped To A' }).lean();
         expect(String(created?.orgId)).toBe(String(orgA._id));
