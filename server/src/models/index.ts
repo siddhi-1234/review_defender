@@ -6,3 +6,7 @@ export * from './User.js';
 export * from './Session.js';
 export * from './AuditLog.js';
 export * from './Invite.js';
+export * from './Customer.js';
+export * from './OptOut.js';
+export * from './ApiKey.js';
+export * from './ServiceEvent.js';
