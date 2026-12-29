@@ -1,6 +1,9 @@
-/* Authenticates external booking or POS software using an API key sent in the
-   "x-api-key" header. Looks up the key's SHA-256 fingerprint in MongoDB and
-   attaches orgId (and optional locationId) to req.apiKeyAuth. */
+/* Authenticates external booking or POS software via the x-api-key header
+(or Authorization: ApiKey <key>). It hashes the incoming key with 
+hashToken, verifies it exists in ApiKeyModel and has not been revoked,
+updates lastUsedAt, and attaches req.apiKeyAuth = { apiKeyId, orgId, 
+locationId } strictly from the database record (never from the request 
+body). */
 
 import type { Request, RequestHandler } from 'express';
 import { ApiKeyModel } from '../models/index.js';
