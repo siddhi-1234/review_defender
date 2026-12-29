@@ -1,3 +1,8 @@
+/* Stores each customer record in MongoDB (orgId, locationId, name, 
+normalized phoneE164, optional email, consentStatus, consentSource, 
+and lastRequestSentAt). Its unique compound index { orgId, locationId,
+phoneE164 } prevents duplicate customers at the same location. */
+
 import { Schema, model } from 'mongoose';
 import type { InferSchemaType } from 'mongoose';
 import { CONSENT_SOURCES, CONSENT_STATUSES } from '@rd/shared';
