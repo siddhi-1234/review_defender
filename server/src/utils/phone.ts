@@ -1,13 +1,15 @@
+/* Turns any raw phone string (local format like 9876543210 with a 
+default country code, or international +91...) into a strict E.164 
+phone number (+919876543210) using libphonenumber-js, or returns a 
+clear reason why the number is invalid. */
+
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 
 export type PhoneNormalizationResult =
     | { ok: true; e164: string; country: string }
     | { ok: false; reason: string };
 
-/**
- * Normalizes a raw phone number into strict E.164 format (e.g., +919876543210).
- * Accepts numbers already starting with '+' or local numbers paired with a 2-letter defaultCountry.
- */
+
 export function normalizePhoneToE164(
     rawPhone: string,
     defaultCountry: string = 'IN',
