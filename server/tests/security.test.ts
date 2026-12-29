@@ -21,6 +21,68 @@ import {
     verifyAccessToken,
 } from '../src/utils/tokens.js';
 
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, vi } from 'vitest';
+import { createApp } from '../src/app.js';
+import { LocationModel, OrganizationModel, UserModel } from '../src/models/index.js';
+import { clearTestDb, connectTestDb, disconnectTestDb } from './helpers/testDb.js';
+
+describe('TC-SEC-001: cross-tenant isolation', () => {
+    const app = createApp();
+
+    beforeAll(connectTestDb);
+    beforeEach(clearTestDb);
+    afterAll(disconnectTestDb);
+
+    it('prevents Org A from reading or mutating Org B locations and ignores body orgId', async () => {
+        const orgA = await OrganizationModel.create({ name: 'Org A' });
+        const orgB = await OrganizationModel.create({ name: 'Org B' });
+
+        const ownerA = await UserModel.create({
+            orgId: orgA._id,
+            name: 'Owner A',
+            email: 'owner-a@example.com',
+            passwordHash: '$2b$10$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            role: 'owner',
+            status: 'active',
+        });
+
+        const locB = await LocationModel.create({
+            orgId: orgB._id,
+            name: 'Org B Branch',
+        });
+
+        const tokenA = signAccessToken({
+            userId: String(ownerA._id),
+            orgId: String(orgA._id),
+            role: 'owner',
+        });
+
+        // Org A cannot read Org B's location
+        const getRes = await request(app)
+            .get(`/api/v1/locations/${locB._id}`)
+            .set('Authorization', `Bearer ${tokenA}`);
+        expect([403, 404]).toContain(getRes.status);
+
+        // Org A cannot delete Org B's location
+        const delRes = await request(app)
+            .delete(`/api/v1/locations/${locB._id}`)
+            .set('Authorization', `Bearer ${tokenA}`);
+        expect([403, 404]).toContain(delRes.status);
+
+        // Creating a location with a forged orgId in the body still scopes to Org A
+        const createRes = await request(app)
+            .post('/api/v1/locations')
+            .set('Authorization', `Bearer ${tokenA}`)
+            .send({ name: 'Scoped To A', orgId: String(orgB._id) });
+        expect([200, 201]).toContain(createRes.status);
+
+        const created = await LocationModel.findOne({ name: 'Scoped To A' }).lean();
+        expect(String(created?.orgId)).toBe(String(orgA._id));
+    });
+});
+
+
 // Example data used in several tests below.
 const payload = { userId: '65a1b2c3d4e5f60718293a4b', orgId: '65a1b2c3d4e5f60718293a4c', role: 'manager' as const };
 
