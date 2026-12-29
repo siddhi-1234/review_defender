@@ -185,7 +185,7 @@ export async function createCustomer(
 
     await recordAuditEvent({
         orgId: auth.orgId,
-        actorUserId: auth.userId,
+        actorId: auth.userId,
         action: 'customer.created',
         targetType: 'Customer',
         targetId: String(doc._id),
@@ -308,7 +308,7 @@ export async function importCustomersCsv(
 
     await recordAuditEvent({
         orgId: auth.orgId,
-        actorUserId: auth.userId,
+        actorId: auth.userId,
         action: 'customer.csv_imported',
         targetType: 'Location',
         targetId: input.locationId,
@@ -370,7 +370,7 @@ export async function updateCustomerConsent(
 
     await recordAuditEvent({
         orgId: auth.orgId,
-        actorUserId: auth.userId,
+        actorId: auth.userId,
         action: `customer.${input.consentStatus}`,
         targetType: 'Customer',
         targetId: String(customer._id),
