@@ -1,3 +1,7 @@
+/* Stores hashed API keys (keyHash + visible keyPrefix) created by 
+business owners so external booking or POS software can authenticate 
+against the service-event intake endpoint without user login tokens. */
+
 import { Schema, model } from 'mongoose';
 import type { InferSchemaType } from 'mongoose';
 
