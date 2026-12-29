@@ -187,9 +187,8 @@ export async function createCustomer(
         orgId: auth.orgId,
         actorId: auth.userId,
         action: 'customer.created',
-        targetType: 'Customer',
-        targetId: String(doc._id),
-        metadata: { locationId: input.locationId, phoneE164: normalized.e164, consentStatus: effectiveConsent },
+        entity: 'Customer',
+        entityId: String(doc._id),
     });
 
     return toCustomerDTO(doc, Boolean(optedOutRecord));
@@ -310,14 +309,8 @@ export async function importCustomersCsv(
         orgId: auth.orgId,
         actorId: auth.userId,
         action: 'customer.csv_imported',
-        targetType: 'Location',
-        targetId: input.locationId,
-        metadata: {
-            totalRows: input.rows.length,
-            importedCount: docsToInsert.length,
-            duplicateCount,
-            invalidCount,
-        },
+        entity: 'Location',
+        entityId: input.locationId,
     });
 
     return {
@@ -372,9 +365,8 @@ export async function updateCustomerConsent(
         orgId: auth.orgId,
         actorId: auth.userId,
         action: `customer.${input.consentStatus}`,
-        targetType: 'Customer',
-        targetId: String(customer._id),
-        metadata: { phoneE164: customer.phoneE164, reason: input.reason },
+        entity: 'Customer',
+        entityId: String(customer._id),
     });
 
     return toCustomerDTO(customer, input.consentStatus === 'opted_out');
