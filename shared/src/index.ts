@@ -9,6 +9,7 @@ export * from './auth';
 export * from './location';
 export * from './invite';
 export * from './audit';
+export * from './customer';
 
 
 /** Every API error uses this shape, so web and mobile clients handle errors the same way. */
