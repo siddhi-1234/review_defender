@@ -1,3 +1,7 @@
+/* Logs incoming booking/job completion events from external software. 
+Its unique index { orgId, externalEventId } guarantees idempotency so 
+duplicate webhook retries do not double-process the same job. */
+
 import { Schema, model } from 'mongoose';
 import type { InferSchemaType } from 'mongoose';
 
